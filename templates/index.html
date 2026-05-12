@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phishing Website Detector</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #eef2f7;
+      min-height: 100vh;
+      padding: 26px 16px 52px;
+      color: #1a202c;
+    }
+    .page { max-width: 780px; margin: 0 auto; }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex; align-items: center;
+      justify-content: space-between; margin-bottom: 20px;
+    }
+    .topbar h1 { font-size: 20px; font-weight: 800; display:flex; align-items:center; gap:8px; }
+    .topbar a {
+      font-size: 13px; color: #4299e1; text-decoration: none;
+      border: 1px solid #4299e1; border-radius: 6px; padding: 5px 14px;
+      transition: .2s;
+    }
+    .topbar a:hover { background: #4299e1; color: #fff; }
+
+    /* ── Mini metrics strip ── */
+    .metrics-strip {
+      display: grid; grid-template-columns: repeat(4,1fr);
+      gap: 10px; margin-bottom: 18px;
+    }
+    .mbox {
+      background: #fff; border-radius: 10px;
+      box-shadow: 0 1px 8px rgba(0,0,0,.07);
+      padding: 14px 10px; text-align: center;
+    }
+    .mbox .mval  { font-size: 22px; font-weight: 800; color: #2b6cb0; line-height: 1.1; }
+    .mbox .mlbl  { font-size: 11px; color: #718096; margin-top: 4px;
+                   text-transform: uppercase; letter-spacing: .4px; }
+
+    /* ── Card ── */
+    .card {
+      background: #fff; border-radius: 12px;
+      box-shadow: 0 2px 14px rgba(0,0,0,.08);
+      padding: 24px; margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 15px; font-weight: 700; color: #2b6cb0;
+      margin-bottom: 16px; display: flex; align-items: center; gap: 7px;
+    }
+
+    /* ── URL input ── */
+    .url-row { display: flex; gap: 10px; }
+    input[type="text"] {
+      flex: 1; padding: 13px 16px; font-size: 15px;
+      border: 2px solid #e2e8f0; border-radius: 9px;
+      outline: none; transition: border-color .2s; color: #2d3748;
+    }
+    input[type="text"]:focus  { border-color: #4299e1; }
+    input[type="text"]::placeholder { color: #a0aec0; }
+
+    button[type="submit"] {
+      padding: 13px 26px; background: #2b6cb0; color: #fff;
+      border: none; border-radius: 9px; font-size: 15px;
+      font-weight: 700; cursor: pointer; white-space: nowrap;
+      transition: background .2s;
+    }
+    button[type="submit"]:hover { background: #2c5282; }
+
+    .hint { font-size: 12px; color: #a0aec0; margin-top: 8px; }
+
+    /* ── Spinner (shown while form submits) ── */
+    .spinner-wrap {
+      display: none; align-items: center; gap: 10px;
+      margin-top: 14px; color: #4a5568; font-size: 14px;
+    }
+    .spinner {
+      width: 20px; height: 20px; border: 3px solid #e2e8f0;
+      border-top-color: #4299e1; border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result banner ── */
+    .result {
+      padding: 18px 22px; border-radius: 10px;
+      font-size: 20px; font-weight: 800;
+      text-align: center; border-left: 6px solid;
+      margin-bottom: 16px;
+    }
+    .result.phishing { background: #fff5f5; color: #c53030; border-color: #fc8181; }
+    .result.legit    { background: #f0fff4; color: #276749; border-color: #68d391; }
+    .result.error    { background: #fffbeb; color: #744210; border-color: #f6ad55; }
+
+    /* ── Fetch warning ── */
+    .warn {
+      background: #fffbeb; border: 1px solid #f6ad55; border-radius: 8px;
+      padding: 10px 14px; font-size: 13px; color: #744210;
+      margin-bottom: 14px;
+    }
+
+    /* ── Feature breakdown ── */
+    .feat-intro {
+      font-size: 13px; color: #718096; margin-bottom: 12px;
+    }
+    .feat-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    @media (max-width: 580px) { .feat-grid { grid-template-columns: 1fr 1fr; } }
+
+    .feat-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 10px; border-radius: 7px;
+      font-size: 12.5px; border: 1px solid transparent;
+    }
+    .feat-item.neg { background: #fff5f5; border-color: #fed7d7; }
+    .feat-item.pos { background: #f0fff4; border-color: #c6f6d5; }
+    .feat-item.neu { background: #fffbeb; border-color: #feebc8; }
+
+    .feat-item .fname { color: #4a5568; flex: 1; margin-right: 6px; }
+    .feat-item .fval  { font-weight: 800; font-size: 13px; min-width: 20px; text-align: right; }
+    .fval.neg { color: #c53030; }
+    .fval.pos { color: #276749; }
+    .fval.neu { color: #d97706; }
+
+    /* ── Legend ── */
+    .legend {
+      display: flex; gap: 14px; font-size: 12px;
+      color: #718096; margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .legend span { display: flex; align-items: center; gap: 5px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .dot.r { background: #fc8181; }
+    .dot.g { background: #68d391; }
+    .dot.y { background: #f6ad55; }
+
+    /* ── Score bar ── */
+    .score-wrap { margin-top: 14px; }
+    .score-label { font-size: 13px; color: #4a5568; margin-bottom: 5px; }
+    .score-track { background: #e2e8f0; border-radius: 20px; height: 12px; overflow: hidden; }
+    .score-fill  { height: 100%; border-radius: 20px; transition: width .6s; }
+    .score-fill.phishing { background: linear-gradient(90deg,#fc8181,#c53030); }
+    .score-fill.legit    { background: linear-gradient(90deg,#68d391,#276749); }
+    .score-pct { font-size: 12px; color: #718096; margin-top: 4px; text-align: right; }
+
+    footer { text-align: center; font-size: 12px; color: #a0aec0; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <h1>🛡️ Phishing Website Detector</h1>
+    <a href="/metrics">📊 Dashboard</a>
+  </div>
+
+  <!-- Mini metrics strip -->
+  {% if metrics %}
+  {% set m = metrics.rf if metrics.best_model == 'Random Forest' else metrics.svm %}
+  <div class="metrics-strip">
+    <div class="mbox"><div class="mval">{{ m.accuracy }}%</div><div class="mlbl">Accuracy</div></div>
+    <div class="mbox"><div class="mval">{{ m.f1 }}%</div><div class="mlbl">F1-Score</div></div>
+    <div class="mbox"><div class="mval">{{ m.precision }}%</div><div class="mlbl">Precision</div></div>
+    <div class="mbox"><div class="mval">{{ m.recall }}%</div><div class="mlbl">Recall</div></div>
+  </div>
+  {% endif %}
+
+  <!-- URL input card -->
+  <div class="card">
+    <div class="card-title">🔍 Enter a Website URL</div>
+    <form method="POST" action="/" id="urlForm" onsubmit="showSpinner()">
+      <div class="url-row">
+        <input type="text" name="url" id="urlInput"
+               placeholder="https://example.com  or  example.com"
+               value="{{ url_input }}" autocomplete="off" required>
+        <button type="submit">Analyse</button>
+      </div>
+      <p class="hint">
+        Paste any URL — we automatically extract all 30 security features and classify it.
+      </p>
+      <div class="spinner-wrap" id="spinner">
+        <div class="spinner"></div>
+        <span>Fetching page and extracting features… (may take ~5 seconds)</span>
+      </div>
+    </form>
+  </div>
+
+  <!-- Result -->
+  {% if result %}
+    {% if is_phishing == True %}
+      <div class="result phishing">⚠️ {{ result }}</div>
+    {% elif is_phishing == False %}
+      <div class="result legit">✅ {{ result }}</div>
+    {% else %}
+      <div class="result error">❌ {{ result }}</div>
+    {% endif %}
+  {% endif %}
+
+  <!-- Fetch warning -->
+  {% if fetch_error %}
+  <div class="warn">⚠️ <strong>Note:</strong> {{ fetch_error }}</div>
+  {% endif %}
+
+  <!-- Feature breakdown -->
+  {% if feat_details %}
+
+    <!-- Phishing score bar -->
+    {% set neg_count = feat_details | selectattr('2', 'equalto', -1) | list | length %}
+    {% set total     = feat_details | length %}
+    {% set pct       = (neg_count / total * 100) | round(0) | int %}
+    <div class="card">
+      <div class="card-title">📊 Phishing Risk Score</div>
+      <div class="score-wrap">
+        <div class="score-label">
+          {{ neg_count }} of {{ total }} features flagged as phishing signals
+        </div>
+        <div class="score-track">
+          <div class="score-fill {{ 'phishing' if is_phishing else 'legit' }}"
+               style="width: {{ pct }}%"></div>
+        </div>
+        <div class="score-pct">{{ pct }}% phishing indicators</div>
+      </div>
+    </div>
+
+    <!-- Full feature table -->
+    <div class="card">
+      <div class="card-title">🔬 Extracted Features (all 30)</div>
+      <div class="legend">
+        <span><span class="dot r"></span> -1 = Phishing signal</span>
+        <span><span class="dot y"></span>  0 = Suspicious / Neutral</span>
+        <span><span class="dot g"></span>  1 = Legitimate signal</span>
+      </div>
+      <p class="feat-intro">
+        These 30 values were automatically extracted from
+        <strong>{{ url_input }}</strong> and fed into the model.
+      </p>
+      <div class="feat-grid">
+        {% for col, label, val in feat_details %}
+        <div class="feat-item {% if val == -1 %}neg{% elif val == 1 %}pos{% else %}neu{% endif %}">
+          <span class="fname">{{ label }}</span>
+          <span class="fval {% if val == -1 %}neg{% elif val == 1 %}pos{% else %}neu{% endif %}">
+            {{ val }}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <footer>
+    {% if metrics %}
+    Active model: <strong>{{ metrics.best_model }}</strong> &nbsp;|&nbsp;
+    Trained on {{ metrics.train_size }} samples &nbsp;|&nbsp;
+    {% endif %}
+    Information Security Semester Project
+  </footer>
+</div>
+
+<script>
+  function showSpinner() {
+    document.getElementById('spinner').style.display = 'flex';
+    document.querySelector('button[type="submit"]').disabled = true;
+    document.querySelector('button[type="submit"]').textContent = 'Analysing…';
+  }
+</script>
+</body>
+</html>

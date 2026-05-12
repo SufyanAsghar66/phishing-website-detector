@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Model Performance Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #eef2f7; min-height: 100vh;
+      padding: 24px 16px 48px; color: #1a202c;
+    }
+    .page { max-width: 900px; margin: 0 auto; }
+
+    .topbar {
+      display:flex; align-items:center; justify-content:space-between;
+      margin-bottom: 22px;
+    }
+    .topbar h1 { font-size: 20px; font-weight: 800; }
+    .topbar a {
+      font-size:13px; color:#4299e1; text-decoration:none;
+      border:1px solid #4299e1; border-radius:6px; padding:5px 14px;
+    }
+    .topbar a:hover { background:#4299e1; color:#fff; }
+
+    .section-title {
+      font-size:13px; font-weight:700; color:#4a5568;
+      text-transform:uppercase; letter-spacing:.6px;
+      margin: 22px 0 10px; border-left:4px solid #4299e1;
+      padding-left:10px;
+    }
+
+    .card {
+      background:#fff; border-radius:12px;
+      box-shadow:0 2px 14px rgba(0,0,0,.08);
+      padding:22px 24px; margin-bottom:16px;
+    }
+
+    /* ── Best model callout ── */
+    .best-callout {
+      background: linear-gradient(135deg,#ebf8ff,#e9d8fd);
+      border-radius:10px; padding:16px 20px;
+      display:flex; align-items:center; gap:14px; margin-bottom:20px;
+    }
+    .best-callout .icon { font-size:32px; }
+    .best-callout .btext { font-size:16px; font-weight:700; color:#2d3748; }
+    .best-callout .bsub  { font-size:12px; color:#718096; margin-top:3px; }
+
+    /* ── Pills ── */
+    .pills { display:flex; gap:10px; flex-wrap:wrap; }
+    .pill {
+      background:#ebf8ff; border-radius:20px;
+      padding:7px 16px; font-size:13px; color:#2b6cb0;
+    }
+    .pill strong { font-weight:700; }
+
+    /* ── Comparison table ── */
+    .cmp-table { width:100%; border-collapse:collapse; font-size:14px; }
+    .cmp-table th {
+      background:#2b6cb0; color:#fff; padding:10px 14px;
+      text-align:left; font-weight:600;
+    }
+    .cmp-table th:first-child { border-radius:8px 0 0 0; }
+    .cmp-table th:last-child  { border-radius:0 8px 0 0; }
+    .cmp-table td { padding:10px 14px; border-bottom:1px solid #e2e8f0; font-size:14px; }
+    .cmp-table tr:last-child td { border-bottom:none; }
+    .cmp-table tr:nth-child(even) td { background:#f7fafc; }
+    .badge {
+      display:inline-block; font-size:11px; font-weight:700;
+      padding:2px 8px; border-radius:20px; margin-left:6px;
+      background:#c6f6d5; color:#276749;
+    }
+
+    /* ── Bar charts ── */
+    .two-col { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .bar-group { margin-bottom:12px; }
+    .bar-label  { display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px; }
+    .bar-label span:last-child { font-weight:700; }
+    .bar-track  { background:#e2e8f0; border-radius:6px; height:11px; overflow:hidden; }
+    .bar-fill   { height:100%; border-radius:6px; }
+    .bar-fill.rf  { background: linear-gradient(90deg,#4299e1,#2b6cb0); }
+    .bar-fill.svm { background: linear-gradient(90deg,#68d391,#276749); }
+
+    /* ── Confusion matrices ── */
+    .cm-wrap { display:flex; gap:22px; flex-wrap:wrap; }
+    .cm-block { flex:1; min-width:260px; }
+    .cm-subtitle { font-size:13px; font-weight:700; color:#2b6cb0; margin-bottom:8px; }
+    .cm-table { border-collapse:collapse; width:100%; font-size:13px; }
+    .cm-table th, .cm-table td {
+      border:1px solid #e2e8f0; padding:9px 10px; text-align:center;
+    }
+    .cm-table thead th { background:#ebf8ff; color:#2b6cb0; font-weight:700; }
+    .cm-table tbody td:first-child { background:#ebf8ff; color:#2b6cb0; font-weight:700; font-size:12px; }
+    .cm-tp, .cm-tn { background:#c6f6d5 !important; font-weight:700; color:#276749; }
+    .cm-fp, .cm-fn { background:#fed7d7 !important; color:#c53030; }
+
+    /* ── Feature importance ── */
+    .fi-row { margin-bottom:9px; }
+    .fi-label { display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:3px; }
+    .fi-label .fname { color:#4a5568; }
+    .fi-label .fval  { font-weight:700; color:#dd6b20; }
+    .fi-bar { background:#e2e8f0; border-radius:5px; height:9px; overflow:hidden; }
+    .fi-fill { height:100%; border-radius:5px; background:linear-gradient(90deg,#f6ad55,#dd6b20); }
+
+    footer { text-align:center; font-size:12px; color:#a0aec0; margin-top:12px; }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <div class="topbar">
+    <h1>📊 Model Performance Dashboard</h1>
+    <a href="/">← Back to Detector</a>
+  </div>
+
+  {% if not metrics %}
+  <div class="card" style="text-align:center;color:#718096;padding:40px;">
+    No metrics available. Please run <code>model_training.py</code> first.
+  </div>
+  {% else %}
+
+  <!-- Best model callout -->
+  <div class="best-callout">
+    <div class="icon">🏆</div>
+    <div>
+      <div class="btext">Best Model: {{ metrics.best_model }}</div>
+      <div class="bsub">Highest F1-Score — saved as model.pkl and used for all predictions</div>
+    </div>
+  </div>
+
+  <!-- Dataset info -->
+  <div class="section-title">Dataset Info</div>
+  <div class="card">
+    <div class="pills">
+      <div class="pill">📁 Features: <strong>30</strong></div>
+      <div class="pill">🧪 Train: <strong>{{ metrics.train_size }}</strong> samples</div>
+      <div class="pill">🔬 Test: <strong>{{ metrics.test_size }}</strong> samples</div>
+      <div class="pill">📐 Split: <strong>80 / 20</strong></div>
+      <div class="pill">🎯 Classes: <strong>-1 Phishing / 1 Legitimate</strong></div>
+    </div>
+  </div>
+
+  <!-- Comparison table -->
+  <div class="section-title">Metrics Comparison</div>
+  <div class="card">
+    <table class="cmp-table">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>Random Forest</th>
+          <th>SVM (RBF)</th>
+          <th>What it measures</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Accuracy</strong></td>
+          <td>{{ metrics.rf.accuracy }}%{% if metrics.best_model == 'Random Forest' %}<span class="badge">★ Best</span>{% endif %}</td>
+          <td>{{ metrics.svm.accuracy }}%{% if metrics.best_model == 'SVM' %}<span class="badge">★ Best</span>{% endif %}</td>
+          <td style="color:#718096;font-size:13px">% of all URLs correctly classified</td>
+        </tr>
+        <tr>
+          <td><strong>Precision</strong></td>
+          <td>{{ metrics.rf.precision }}%</td>
+          <td>{{ metrics.svm.precision }}%</td>
+          <td style="color:#718096;font-size:13px">Of URLs flagged phishing, how many truly are</td>
+        </tr>
+        <tr>
+          <td><strong>Recall</strong></td>
+          <td>{{ metrics.rf.recall }}%</td>
+          <td>{{ metrics.svm.recall }}%</td>
+          <td style="color:#718096;font-size:13px">Of all real phishing URLs, how many were caught</td>
+        </tr>
+        <tr>
+          <td><strong>F1-Score</strong></td>
+          <td>{{ metrics.rf.f1 }}%</td>
+          <td>{{ metrics.svm.f1 }}%</td>
+          <td style="color:#718096;font-size:13px">Harmonic mean — balances Precision &amp; Recall</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Visual bar charts -->
+  <div class="section-title">Visual Comparison</div>
+  <div class="two-col">
+    <div class="card">
+      <div style="font-size:14px;font-weight:700;color:#2b6cb0;margin-bottom:14px;">🌲 Random Forest</div>
+      {% for lbl, val in [('Accuracy', metrics.rf.accuracy),('Precision', metrics.rf.precision),('Recall', metrics.rf.recall),('F1-Score', metrics.rf.f1)] %}
+      <div class="bar-group">
+        <div class="bar-label"><span>{{ lbl }}</span><span>{{ val }}%</span></div>
+        <div class="bar-track"><div class="bar-fill rf" style="width:{{ val }}%"></div></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="card">
+      <div style="font-size:14px;font-weight:700;color:#276749;margin-bottom:14px;">⚙️ SVM (RBF)</div>
+      {% for lbl, val in [('Accuracy', metrics.svm.accuracy),('Precision', metrics.svm.precision),('Recall', metrics.svm.recall),('F1-Score', metrics.svm.f1)] %}
+      <div class="bar-group">
+        <div class="bar-label"><span>{{ lbl }}</span><span>{{ val }}%</span></div>
+        <div class="bar-track"><div class="bar-fill svm" style="width:{{ val }}%"></div></div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Confusion matrices -->
+  <div class="section-title">Confusion Matrices</div>
+  <div class="card">
+    <div class="cm-wrap">
+      {% for name, cm in [('🌲 Random Forest', metrics.rf.cm), ('⚙️ SVM (RBF)', metrics.svm.cm)] %}
+      <div class="cm-block">
+        <div class="cm-subtitle">{{ name }}</div>
+        <table class="cm-table">
+          <thead>
+            <tr><th></th><th>Pred: Phishing</th><th>Pred: Legit</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Actual: Phishing</td>
+              <td class="cm-tp">{{ cm[0][0] }}<br><small>TP ✓</small></td>
+              <td class="cm-fn">{{ cm[0][1] }}<br><small>FN ✗</small></td>
+            </tr>
+            <tr>
+              <td>Actual: Legit</td>
+              <td class="cm-fp">{{ cm[1][0] }}<br><small>FP ✗</small></td>
+              <td class="cm-tn">{{ cm[1][1] }}<br><small>TN ✓</small></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+    </div>
+    <p style="font-size:12px;color:#718096;margin-top:14px;">
+      ✓ Green = correct &nbsp;|&nbsp; ✗ Red = error &nbsp;|&nbsp;
+      TP = True Phishing, TN = True Legit, FP = Legit wrongly flagged, FN = Phishing missed
+    </p>
+  </div>
+
+  <!-- Feature importance -->
+  <div class="section-title">Feature Importance — Random Forest (top 30)</div>
+  <div class="card">
+    {% set max_imp = metrics.feature_importance.values() | max %}
+    {% for feat, imp in metrics.feature_importance.items() %}
+    <div class="fi-row">
+      <div class="fi-label">
+        <span class="fname">{{ feat.replace('_',' ') }}</span>
+        <span class="fval">{{ (imp * 100) | round(2) }}%</span>
+      </div>
+      <div class="fi-bar">
+        <div class="fi-fill" style="width:{{ (imp / max_imp * 100) | round(1) }}%"></div>
+      </div>
+    </div>
+    {% endfor %}
+    <p style="font-size:12px;color:#718096;margin-top:12px;">
+      Longer bar = greater influence on the model's decision.
+    </p>
+  </div>
+
+  {% endif %}
+  <footer>Information Security Semester Project — ML-Based Phishing Detection</footer>
+</div>
+</body>
+</html>

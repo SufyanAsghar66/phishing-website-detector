@@ -1,0 +1,43 @@
+# ----------------------------
+# Python cache & compiled files
+# ----------------------------
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.py[cod]
+
+# ----------------------------
+# Virtual Environment (VERY IMPORTANT)
+# ----------------------------
+isproject/
+venv/
+env/
+
+# ----------------------------
+# VS Code settings
+# ----------------------------
+.vscode/
+
+# ----------------------------
+# OS files
+# ----------------------------
+.DS_Store
+Thumbs.db
+
+# ----------------------------
+# Environment variables / secrets
+# ----------------------------
+.env
+
+# ----------------------------
+# Model & large files (optional but recommended)
+# If you want to keep model.pkl on GitHub, remove this line
+# ----------------------------
+model.pkl
+
+# ----------------------------
+# Logs & temp files
+# ----------------------------
+*.log
+*.tmp
